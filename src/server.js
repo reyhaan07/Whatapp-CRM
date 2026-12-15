@@ -14,7 +14,19 @@ if (errors.length) {
   console.error('Fix the settings in .env (see .env.example) and restart.');
   process.exit(1);
 }
-await initStore();
+try {
+  await initStore();
+} catch (e) {
+  const hints = {
+    '28P01': 'The password in DATABASE_URL does not match the database user password (ALTER ROLE listingbot PASSWORD ...). Re-type both.',
+    XX000: 'Supabase could not find this user/project: the user part must be listingbot.<project-ref>.',
+    ENOTFOUND: 'The database host name in DATABASE_URL is wrong.',
+    ETIMEDOUT: 'Could not reach the database host (check the host and port 5432).',
+  };
+  console.error(`❌ Database connection failed: ${e.message}`);
+  console.error(`   ${hints[e.code] || 'Check DATABASE_URL.'}`);
+  process.exit(1);
+}
 
 const app = express();
 app.disable('x-powered-by');
