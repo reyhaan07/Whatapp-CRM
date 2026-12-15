@@ -1,0 +1,21 @@
+{
+  "name": "whatsapp-listing-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp bot that turns house photos + details into a live property listing website, with lead capture.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "simulate": "node scripts/simulate.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cloudinary": "^2.11.0",
+    "dotenv": "^18.0.0",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  }
+}

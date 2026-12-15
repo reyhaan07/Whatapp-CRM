@@ -1,1 +1,81 @@
-# Whatapp-CRM
+# WhatsApp Listing Bot
+
+Owners send house **photos + details on WhatsApp** → the bot builds a **property website** → owner replies **OK** → it's live. Buyer enquiries from the site go straight to the owner's WhatsApp and into a small CRM at `/admin`.
+
+```
+WhatsApp ─▶ /webhook ─▶ session per phone (Postgres) ─▶ photos → Postgres
+                                    │ DONE
+                                    ▼
+                    AI vision → listing JSON (facts only from owner's text)
+                                    │ missing price/area/locality? → bot asks once
+                                    ▼
+                 /p/<slug> page (template)  ─▶  preview link → OK → published
+                                    │
+                buyer enquiry form ─▶ lead saved ─▶ owner alerted on WhatsApp
+```
+
+## Try it locally in 1 minute (no accounts needed)
+
+```bash
+npm install
+DRY_RUN=true AI_PROVIDER=mock npm start      # terminal 1
+npm run simulate                              # terminal 2
+```
+The simulator sends fake WhatsApp messages (4 photos from `samples/`, details, DONE, the answer to the bot's question, EDIT, OK, a buyer enquiry) and prints every bot reply. Then open the printed `/p/...` link.
+On Windows PowerShell use: `$env:DRY_RUN="true"; $env:AI_PROVIDER="mock"; npm start`
+
+## Manual steps (only you can do these)
+
+| # | What | Where | You get |
+|---|------|-------|---------|
+| 1 | Finish Meta developer registration (phone or card verification) | https://developers.facebook.com/async/registration | Developer account |
+| 2 | Create app → use case **"Connect with customers through WhatsApp"** → API Setup → add your number as recipient → send test | https://developers.facebook.com/apps | `WHATSAPP_PHONE_NUMBER_ID` |
+| 3 | App settings → Basic → **App secret** → Show | same app | `WHATSAPP_APP_SECRET` |
+| 4 | Business Settings → **System users** → Add (Admin) → Assign assets: your app + WhatsApp account (full control) → **Generate token** with `whatsapp_business_messaging`, `whatsapp_business_management`, never expires | https://business.facebook.com/latest/settings/system_users | `WHATSAPP_TOKEN` |
+| 5 | Create a Supabase project, create a login role, run `db/schema.sql` as that role (tables owned by it, RLS on) | https://supabase.com/dashboard | `DATABASE_URL` (Connect → Session pooler) |
+| 6 | Create an API key and add a little credit | https://platform.openai.com/api-keys **or** https://console.anthropic.com | AI key |
+| 7 | Push this folder to a **private** GitHub repo | https://github.com/new | repo |
+| 8 | Render → New → **Blueprint** → pick the repo → fill the secret values → Deploy. Then set `BASE_URL` to the Render URL and redeploy | https://dashboard.render.com | live server |
+| 9 | Meta app → WhatsApp → **Configuration** → Webhook: Callback URL `https://<render-url>/webhook`, Verify token = `WHATSAPP_VERIFY_TOKEN` from Render → Verify and save → **Manage** → subscribe **messages** | developers.facebook.com | bot receives messages |
+| 10 | Send "hi" to the test number from your phone ✅ | WhatsApp | |
+
+**Before real customers (takes days — start early):**
+12. Add a real phone number (fresh SIM is simplest) in WhatsApp Manager and set the display name.
+13. Add a payment method in WhatsApp Manager (bot replies are billed per message).
+14. Business verification in Business Settings → Security Centre (lifts the 250 unique customers / 24h limit).
+15. Submit the lead-alert template (below) in WhatsApp Manager → Message templates.
+16. Put a privacy-policy page URL in App settings → Basic, then switch the app to **Live**.
+
+### Lead-alert template (step 15)
+- Name: `new_enquiry` · Category: **Utility** · Language: **English (en)**
+- Body:
+  ```
+  New enquiry for your listing {{1}}: {{2}} ({{3}}) wrote "{{4}}". Reply LEADS to see all enquiries.
+  ```
+- Sample values: `3BHK Apartment in Anna Nagar`, `Priya`, `+919876543210`, `Can I visit on Saturday?`
+
+Why: WhatsApp only allows free-form messages within 24 hours of the owner's last message. Lead alerts usually arrive later, so they must use an approved template. Inside the window the bot sends a normal text.
+
+## What owners can send
+
+| Message | Effect |
+|---|---|
+| photos (+ optional captions) | Starts / adds to a listing |
+| details text | BHK, sq.ft, price, locality, floor, facing, amenities… (any wording) |
+| location pin | Used for the map |
+| `DONE` | Builds the site (asks once if price / size / locality / BHK are missing) |
+| `OK` | Publishes the preview |
+| `EDIT price 1.15 Cr`, `EDIT facing North-East`, or any sentence | Changes the listing (simple edits need no AI) |
+| `LIST` / `LEADS` / `NEW` / `HELP` | Your listings · latest enquiries · start over · instructions |
+
+## Design notes
+- **Postgres (Supabase)**: each table keeps the app object in a `jsonb` column plus real columns for filtering. Tables are owned by the app role with RLS on and no policies, so Supabase's public REST API can't read them.
+- **Photos are stored in Postgres (`bytea`)** and served from `/media/<id>` with long cache headers: no extra account. The free 500 MB holds roughly 2,000 WhatsApp photos; set the Cloudinary vars to move photos to a CDN later.
+- **Webhook replies 200 immediately**, work happens after. Meta retries slow webhooks; duplicate message IDs are ignored (`processed_messages`, 7-day TTL).
+- **Per-phone queue**: photos arrive as separate, simultaneous webhooks; one queue per phone keeps the session consistent.
+- **AI returns JSON, not HTML**: a fixed template renders every listing, so pages stay consistent, safe, and cheap. Prompt forbids invented features; facts come only from the owner's text, and text rules (`src/parse.js`) fill any gaps.
+- **One app, many listings**: `/p/:slug` reads from the DB. No deploy per listing.
+- Pages are `noindex` while in preview; published pages have Open Graph tags so WhatsApp shows a photo preview of the link.
+
+## Files
+`src/server.js` routes · `src/bot.js` conversation · `src/ai.js` AI extraction/edit · `src/parse.js` text rules & formatting · `src/render.js` HTML pages · `src/store.js` Postgres / memory · `db/schema.sql` tables · `src/storage.js` photos: Postgres (default) / Cloudinary (optional) / local · `src/whatsapp.js` Cloud API client · `scripts/simulate.mjs` end-to-end test

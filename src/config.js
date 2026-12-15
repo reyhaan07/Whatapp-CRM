@@ -1,0 +1,70 @@
+import dotenv from 'dotenv';
+dotenv.config({ quiet: true });
+
+const env = process.env;
+const port = Number(env.PORT) || 3000;
+const digits = (s) => String(s || '').replace(/\D/g, '');
+
+export const config = {
+  port,
+  baseUrl: (env.BASE_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
+  // DRY_RUN=true: no real WhatsApp calls. Outgoing messages are logged and kept at GET /dev/outbox,
+  // and media IDs are read from ./samples/<mediaId>.jpg. Used by `npm run simulate`.
+  dryRun: env.DRY_RUN === 'true',
+  brandName: env.BRAND_NAME || 'Listing Bot',
+
+  wa: {
+    token: env.WHATSAPP_TOKEN || '',
+    phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || '',
+    verifyToken: env.WHATSAPP_VERIFY_TOKEN || '',
+    appSecret: env.WHATSAPP_APP_SECRET || '',
+    graphVersion: env.GRAPH_VERSION || 'v25.0',
+    leadTemplate: env.LEAD_TEMPLATE_NAME || '',
+    leadTemplateLang: env.LEAD_TEMPLATE_LANG || 'en',
+  },
+
+  ai: {
+    provider: (env.AI_PROVIDER || 'mock').toLowerCase(), // openai | anthropic | mock
+    openaiKey: env.OPENAI_API_KEY || '',
+    openaiModel: env.OPENAI_MODEL || '',
+    anthropicKey: env.ANTHROPIC_API_KEY || '',
+    anthropicModel: env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
+    maxImages: Number(env.AI_MAX_IMAGES) || 8,
+  },
+
+  // Postgres connection string (Supabase → Connect → Session pooler).
+  databaseUrl: env.DATABASE_URL || '',
+
+  cloudinary: {
+    cloudName: env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: env.CLOUDINARY_API_KEY || '',
+    apiSecret: env.CLOUDINARY_API_SECRET || '',
+  },
+
+  // Only these WhatsApp numbers may create listings (country code + number, e.g. 919876543210).
+  // Empty = anyone who messages the bot can create listings.
+  allowedNumbers: (env.ALLOWED_NUMBERS || '').split(',').map(digits).filter(Boolean),
+  adminPassword: env.ADMIN_PASSWORD || '',
+  maxPhotos: Number(env.MAX_PHOTOS) || 12,
+};
+
+export function checkConfig() {
+  const errors = [];
+  const warnings = [];
+  const c = config;
+  if (!c.dryRun) {
+    if (!c.wa.token) errors.push('WHATSAPP_TOKEN is missing');
+    if (!c.wa.phoneNumberId) errors.push('WHATSAPP_PHONE_NUMBER_ID is missing');
+    if (!c.wa.verifyToken) errors.push('WHATSAPP_VERIFY_TOKEN is missing');
+    if (!c.wa.appSecret) warnings.push('WHATSAPP_APP_SECRET not set: webhook signatures are NOT verified');
+    if (!c.databaseUrl) warnings.push('DATABASE_URL not set: data is kept in memory and photos on local disk; both are lost on restart');
+    if (!c.wa.leadTemplate) warnings.push('LEAD_TEMPLATE_NAME not set: owners outside the 24h window will not get lead alerts');
+    if (c.baseUrl.includes('localhost')) warnings.push('BASE_URL is localhost: links sent on WhatsApp will not open on phones');
+  }
+  if (c.ai.provider === 'openai' && (!c.ai.openaiKey || !c.ai.openaiModel)) errors.push('AI_PROVIDER=openai needs OPENAI_API_KEY and OPENAI_MODEL');
+  if (c.ai.provider === 'anthropic' && !c.ai.anthropicKey) errors.push('AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY');
+  if (!['openai', 'anthropic', 'mock'].includes(c.ai.provider)) errors.push(`Unknown AI_PROVIDER "${c.ai.provider}"`);
+  if (c.ai.provider === 'mock' && !c.dryRun) warnings.push('AI_PROVIDER=mock: listings are built with simple text rules, no AI');
+  if (!c.adminPassword) warnings.push('ADMIN_PASSWORD not set: /admin dashboard is disabled');
+  return { errors, warnings };
+}

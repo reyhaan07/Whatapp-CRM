@@ -1,0 +1,41 @@
+# One-click deploy on Render: New → Blueprint → pick this repo. You'll be asked for the secret values.
+services:
+  - type: web
+    name: whatsapp-listing-bot
+    runtime: node
+    region: singapore
+    plan: free # free sleeps after ~15 min idle: first message after a pause takes ~1 min. Use "starter" to keep it awake.
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: BASE_URL
+        sync: false
+      - key: BRAND_NAME
+        value: Listing Bot
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        generateValue: true
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: LEAD_TEMPLATE_NAME
+        value: new_enquiry
+      - key: AI_PROVIDER
+        value: openai
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_NUMBERS
+        sync: false
