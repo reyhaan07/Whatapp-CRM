@@ -37,11 +37,14 @@ export const config = {
   },
 
   ai: {
-    provider: (env.AI_PROVIDER || 'mock').toLowerCase(), // openai | anthropic | mock
+    provider: (env.AI_PROVIDER || 'mock').toLowerCase(), // openai | anthropic | cohere | mock
     openaiKey: env.OPENAI_API_KEY || '',
     openaiModel: env.OPENAI_MODEL || '',
     anthropicKey: env.ANTHROPIC_API_KEY || '',
     anthropicModel: env.ANTHROPIC_MODEL || 'claude-haiku-5-5',
+    cohereKey: env.COHERE_API_KEY || '',
+    // Must be a Cohere model that accepts images
+    cohereModel: env.COHERE_MODEL || 'command-a-vision-07-2025',
     maxImages: Number(env.AI_MAX_IMAGES) || 8,
   },
 
@@ -84,7 +87,8 @@ export function checkConfig() {
   }
   if (c.ai.provider === 'openai' && (!c.ai.openaiKey || !c.ai.openaiModel)) errors.push('AI_PROVIDER=openai needs OPENAI_API_KEY and OPENAI_MODEL');
   if (c.ai.provider === 'anthropic' && !c.ai.anthropicKey) errors.push('AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY');
-  if (!['openai', 'anthropic', 'mock'].includes(c.ai.provider)) errors.push(`Unknown AI_PROVIDER "${c.ai.provider}"`);
+  if (c.ai.provider === 'cohere' && !c.ai.cohereKey) errors.push('AI_PROVIDER=cohere needs COHERE_API_KEY');
+  if (!['openai', 'anthropic', 'cohere', 'mock'].includes(c.ai.provider)) errors.push(`Unknown AI_PROVIDER "${c.ai.provider}"`);
   if (c.ai.provider === 'mock' && !c.dryRun) warnings.push('AI_PROVIDER=mock: listings are built with simple text rules, no AI');
   if (!c.adminPassword) warnings.push('ADMIN_PASSWORD not set: /admin dashboard is disabled');
   return { errors, warnings };

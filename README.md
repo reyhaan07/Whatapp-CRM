@@ -46,7 +46,7 @@ Local test of the Twilio path: `DRY_RUN=true WHATSAPP_PROVIDER=twilio AI_PROVIDE
 | 3 | App settings → Basic → **App secret** → Show | same app | `WHATSAPP_APP_SECRET` |
 | 4 | Business Settings → **System users** → Add (Admin) → Assign assets: your app + WhatsApp account (full control) → **Generate token** with `whatsapp_business_messaging`, `whatsapp_business_management`, never expires | https://business.facebook.com/latest/settings/system_users | `WHATSAPP_TOKEN` |
 | 5 | Create a Supabase project, create a login role, run `db/schema.sql` as that role (tables owned by it, RLS on) | https://supabase.com/dashboard | `DATABASE_URL` (Connect → Session pooler) |
-| 6 | Create an API key and add a little credit | https://platform.openai.com/api-keys **or** https://console.anthropic.com | AI key |
+| 6 | Create an API key | https://platform.openai.com/api-keys, https://console.anthropic.com **or** https://dashboard.cohere.com/api-keys (`AI_PROVIDER=cohere`) | AI key |
 | 7 | Push this folder to a **private** GitHub repo | https://github.com/new | repo |
 | 8 | Render → New → **Blueprint** → pick the repo → fill the secret values → Deploy. Then set `BASE_URL` to the Render URL and redeploy | https://dashboard.render.com | live server |
 | 9 | Meta app → WhatsApp → **Configuration** → Webhook: Callback URL `https://<render-url>/webhook`, Verify token = `WHATSAPP_VERIFY_TOKEN` from Render → Verify and save → **Manage** → subscribe **messages** | developers.facebook.com | bot receives messages |

@@ -75,8 +75,31 @@ async function callAnthropic(system, text, images) {
   return (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
 }
 
-const callModel = (system, text, images = []) =>
-  config.ai.provider === 'openai' ? callOpenAI(system, text, images) : callAnthropic(system, text, images);
+// Cohere Chat API v2 (vision models such as command-a-vision accept up to 20 images per request).
+async function callCohere(system, text, images) {
+  const content = [{ type: 'text', text }, ...images.map((im) => ({
+    type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.buffer.toString('base64')}`, detail: 'low' },
+  }))];
+  const res = await fetch('https://api.cohere.com/v2/chat', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${config.ai.cohereKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: config.ai.cohereModel,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: images.length ? content : text }],
+      response_format: { type: 'json_object' },
+    }),
+    signal: AbortSignal.timeout(90000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Cohere ${res.status}: ${j.message || JSON.stringify(j)}`);
+  return (j.message?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+}
+
+const callModel = (system, text, images = []) => {
+  if (config.ai.provider === 'openai') return callOpenAI(system, text, images);
+  if (config.ai.provider === 'cohere') return callCohere(system, text, images);
+  return callAnthropic(system, text, images);
+};
 
 function parseJson(raw) {
   const s = String(raw);
