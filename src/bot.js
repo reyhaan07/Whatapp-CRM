@@ -240,11 +240,11 @@ export async function notifyOwner(listing, lead) {
       await wa.sendText(owner, `🔔 *New enquiry* · ${listing.title}\n${lead.name} · +${lead.phone}\n"${lead.message}"\n\nTap to chat: https://wa.me/${lead.phone}`);
       return 'sent';
     }
-    if (config.wa.leadTemplate) {
+    if (wa.templateConfigured()) {
       await wa.sendTemplate(owner, config.wa.leadTemplate, config.wa.leadTemplateLang, [listing.title, lead.name, `+${lead.phone}`, lead.message || '-']);
       return 'sent (template)';
     }
-    console.warn(`[lead] owner ${owner} is outside the 24h window and LEAD_TEMPLATE_NAME is not set; lead saved only`);
+    console.warn(`[lead] owner ${owner} is outside the 24h window and no lead template is configured; lead saved only`);
     return 'saved only (no template)';
   } catch (e) {
     console.error('[lead] notify failed', e.message);

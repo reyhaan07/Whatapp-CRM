@@ -54,17 +54,33 @@ app.post('/webhook', express.raw({ type: '*/*', limit: '3mb' }), (req, res) => {
       if (config.wa.phoneNumberId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== config.wa.phoneNumberId) continue;
       for (const st of v.statuses || []) if (st.status === 'failed') console.warn('[whatsapp] delivery failed:', JSON.stringify(st.errors || st));
       const name = v.contacts?.[0]?.profile?.name;
-      for (const msg of v.messages || []) {
-        (async () => {
-          if (!(await store.markProcessed(msg.id))) return;
-          await enqueue(msg.from, () => handleMessage(msg, name));
-        })().catch((e) => {
-          console.error('[webhook] error handling message', msg.id, e);
-          wa.sendText(msg.from, '😕 Something went wrong on our side. Please try again in a minute.').catch(() => {});
-        });
-      }
+      for (const msg of v.messages || []) dispatch(msg, name);
     }
   }
+});
+
+// Shared by both gateways: drop duplicates, then run each phone's messages strictly in order.
+function dispatch(msg, name) {
+  (async () => {
+    if (!(await store.markProcessed(msg.id))) return;
+    await enqueue(msg.from, () => handleMessage(msg, name));
+  })().catch((e) => {
+    console.error('[webhook] error handling message', msg.id, e);
+    wa.sendText(msg.from, '😕 Something went wrong on our side. Please try again in a minute.').catch(() => {});
+  });
+}
+
+// Twilio webhook (Sandbox or Twilio-registered number). Set this URL in Twilio as "When a message comes in" (POST).
+// Twilio signs the exact public URL + form fields, so BASE_URL must match the URL configured in Twilio.
+app.post('/twilio', express.urlencoded({ extended: false, limit: '100kb' }), (req, res) => {
+  const body = req.body || {};
+  if (!config.dryRun && !wa.verifyTwilioSignature(`${config.baseUrl}/twilio`, body, req.get('x-twilio-signature'))) {
+    console.warn('[twilio] rejected request with bad/missing signature (check BASE_URL and TWILIO_AUTH_TOKEN)');
+    return res.sendStatus(403);
+  }
+  res.type('text/xml').send('<Response></Response>'); // empty TwiML: we reply asynchronously via the API
+  if (config.channel !== 'twilio') return console.warn('[twilio] message received but WHATSAPP_PROVIDER is not twilio; ignored');
+  for (const msg of wa.fromTwilio(body)) dispatch(msg, body.ProfileName);
 });
 
 // ---------- Public website ----------
@@ -121,7 +137,7 @@ app.get('/admin', async (req, res) => {
   res.send(adminPage(listings, leads));
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true, store: store.kind, photos: storageKind(), ai: config.ai.provider, dryRun: config.dryRun }));
+app.get('/healthz', (req, res) => res.json({ ok: true, channel: config.channel, store: store.kind, photos: storageKind(), ai: config.ai.provider, dryRun: config.dryRun }));
 
 // ---------- Dev helpers (DRY_RUN only) ----------
 if (config.dryRun) {
@@ -134,6 +150,6 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(config.port, () => {
-  console.log(`✅ ${config.brandName} running on ${config.baseUrl}  (store: ${store.kind}, photos: ${storageKind()}, AI: ${config.ai.provider}${config.dryRun ? ', DRY_RUN' : ''})`);
-  console.log(`   Webhook URL for Meta: ${config.baseUrl}/webhook`);
+  console.log(`✅ ${config.brandName} running on ${config.baseUrl}  (channel: ${config.channel}, store: ${store.kind}, photos: ${storageKind()}, AI: ${config.ai.provider}${config.dryRun ? ', DRY_RUN' : ''})`);
+  console.log(config.channel === 'twilio' ? `   Twilio webhook URL: ${config.baseUrl}/twilio` : `   Webhook URL for Meta: ${config.baseUrl}/webhook`);
 });

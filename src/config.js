@@ -13,6 +13,19 @@ export const config = {
   dryRun: env.DRY_RUN === 'true',
   brandName: env.BRAND_NAME || 'Listing Bot',
 
+  // Which WhatsApp gateway carries messages: "meta" (WhatsApp Cloud API) or "twilio".
+  // Defaults to twilio when TWILIO_ACCOUNT_SID is set.
+  channel: (env.WHATSAPP_PROVIDER || (env.TWILIO_ACCOUNT_SID ? 'twilio' : 'meta')).toLowerCase(),
+
+  twilio: {
+    accountSid: env.TWILIO_ACCOUNT_SID || '',
+    authToken: env.TWILIO_AUTH_TOKEN || '',
+    // Sandbox number by default. Use your own approved sender later, e.g. whatsapp:+919876543210
+    from: env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886',
+    // Approved Content Template for lead alerts outside the 24h window (optional)
+    leadContentSid: env.TWILIO_LEAD_CONTENT_SID || '',
+  },
+
   wa: {
     token: env.WHATSAPP_TOKEN || '',
     phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || '',
@@ -52,13 +65,21 @@ export function checkConfig() {
   const errors = [];
   const warnings = [];
   const c = config;
-  if (!c.dryRun) {
+  if (!['meta', 'twilio'].includes(c.channel)) errors.push(`Unknown WHATSAPP_PROVIDER "${c.channel}" (use meta or twilio)`);
+  if (!c.dryRun && c.channel === 'twilio') {
+    if (!c.twilio.accountSid) errors.push('TWILIO_ACCOUNT_SID is missing');
+    if (!c.twilio.authToken) errors.push('TWILIO_AUTH_TOKEN is missing');
+    if (!c.twilio.leadContentSid) warnings.push('TWILIO_LEAD_CONTENT_SID not set: owners outside the 24h window will not get lead alerts');
+  }
+  if (!c.dryRun && c.channel === 'meta') {
     if (!c.wa.token) errors.push('WHATSAPP_TOKEN is missing');
     if (!c.wa.phoneNumberId) errors.push('WHATSAPP_PHONE_NUMBER_ID is missing');
     if (!c.wa.verifyToken) errors.push('WHATSAPP_VERIFY_TOKEN is missing');
     if (!c.wa.appSecret) warnings.push('WHATSAPP_APP_SECRET not set: webhook signatures are NOT verified');
-    if (!c.databaseUrl) warnings.push('DATABASE_URL not set: data is kept in memory and photos on local disk; both are lost on restart');
     if (!c.wa.leadTemplate) warnings.push('LEAD_TEMPLATE_NAME not set: owners outside the 24h window will not get lead alerts');
+  }
+  if (!c.dryRun) {
+    if (!c.databaseUrl) warnings.push('DATABASE_URL not set: data is kept in memory and photos on local disk; both are lost on restart');
     if (c.baseUrl.includes('localhost')) warnings.push('BASE_URL is localhost: links sent on WhatsApp will not open on phones');
   }
   if (c.ai.provider === 'openai' && (!c.ai.openaiKey || !c.ai.openaiModel)) errors.push('AI_PROVIDER=openai needs OPENAI_API_KEY and OPENAI_MODEL');

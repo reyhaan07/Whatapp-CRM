@@ -16,7 +16,17 @@ const wrap = (messages) => ({
   } }] }],
 });
 const msg = (type, body, id = `wamid.SIM${Date.now()}${seq++}`) => ({ from: OWNER, id, timestamp: `${Math.floor(Date.now() / 1000)}`, type, [type]: body });
-const send = (...messages) => fetch(`${BASE}/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(wrap(messages)) });
+// --twilio: post the same messages the way Twilio does (form fields to /twilio) instead of Meta's JSON.
+const TWILIO = process.argv.includes('--twilio') || process.env.SIM_CHANNEL === 'twilio';
+const toTwilioForm = (m) => {
+  const f = { MessageSid: m.id, From: `whatsapp:+${OWNER}`, To: 'whatsapp:+14155238886', ProfileName: 'Ravi (simulated)', NumMedia: '0', Body: '' };
+  if (m.type === 'text') f.Body = m.text.body;
+  if (m.type === 'image') Object.assign(f, { NumMedia: '1', MediaContentType0: m.image.mime_type, MediaUrl0: `https://api.twilio.com/2010-04-01/Accounts/ACsim/Messages/${m.id}/Media/${m.image.id}`, Body: m.image.caption || '' });
+  return new URLSearchParams(f);
+};
+const send = (...messages) => (TWILIO
+  ? Promise.all(messages.map((m) => fetch(`${BASE}/twilio`, { method: 'POST', body: toTwilioForm(m) })))
+  : fetch(`${BASE}/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(wrap(messages)) }));
 const outbox = async () => (await fetch(`${BASE}/dev/outbox`)).json();
 
 let seen = 0;
@@ -34,6 +44,7 @@ async function replies(label, expect = 1, timeout = 8000) {
 
 const health = await fetch(`${BASE}/healthz`).then((r) => r.json()).catch(() => null);
 if (!health?.dryRun) { console.error(`Server at ${BASE} is not running with DRY_RUN=true.`); process.exit(1); }
+console.log(`Simulating via ${TWILIO ? 'Twilio (/twilio)' : 'Meta (/webhook)'} → server channel: ${health.channel}`);
 
 // 4 photos arrive at the same instant, as they do from a real phone
 await Promise.all([

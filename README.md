@@ -3,7 +3,7 @@
 Owners send house **photos + details on WhatsApp** → the bot builds a **property website** → owner replies **OK** → it's live. Buyer enquiries from the site go straight to the owner's WhatsApp and into a small CRM at `/admin`.
 
 ```
-WhatsApp ─▶ /webhook ─▶ session per phone (Postgres) ─▶ photos → Postgres
+WhatsApp ─▶ /webhook (Meta) or /twilio (Twilio) ─▶ session per phone (Postgres) ─▶ photos → Postgres
                                     │ DONE
                                     ▼
                     AI vision → listing JSON (facts only from owner's text)
@@ -24,7 +24,20 @@ npm run simulate                              # terminal 2
 The simulator sends fake WhatsApp messages (4 photos from `samples/`, details, DONE, the answer to the bot's question, EDIT, OK, a buyer enquiry) and prints every bot reply. Then open the printed `/p/...` link.
 On Windows PowerShell use: `$env:DRY_RUN="true"; $env:AI_PROVIDER="mock"; npm start`
 
-## Manual steps (only you can do these)
+## Fastest way to test on real WhatsApp: Twilio Sandbox
+
+No Meta developer account needed.
+1. Sign up at https://www.twilio.com/try-twilio and open **Messaging → Try it out → Send a WhatsApp message** (the Sandbox).
+2. From your phone, send the shown `join <code>` message to **+1 415 523 8886** on WhatsApp.
+3. In Render → Environment set `WHATSAPP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (Console → Account Info) and `DRY_RUN=false`.
+4. In the Sandbox settings, set **When a message comes in** to `https://<your-render-url>/twilio` (method **POST**) and save.
+5. Send photos, details and `DONE` to the Sandbox number.
+
+Sandbox limits: Twilio branding, ~1 message every 3 s (the bot spaces replies automatically), sessions expire after 3 days (send `join <code>` again), trial accounts send max 50 messages/day. For real customers, register your own number with Twilio or Meta (below).
+
+Local test of the Twilio path: `DRY_RUN=true WHATSAPP_PROVIDER=twilio AI_PROVIDER=mock npm start`, then `npm run simulate:twilio`.
+
+## Manual steps for the Meta (Cloud API) route
 
 | # | What | Where | You get |
 |---|------|-------|---------|
@@ -69,6 +82,7 @@ Why: WhatsApp only allows free-form messages within 24 hours of the owner's last
 | `LIST` / `LEADS` / `NEW` / `HELP` | Your listings · latest enquiries · start over · instructions |
 
 ## Design notes
+- **Two WhatsApp gateways, one bot**: `/webhook` (Meta JSON) and `/twilio` (Twilio form fields) are normalized to the same message shape, so `bot.js` doesn't know which is active. Twilio requests are verified with `X-Twilio-Signature` (HMAC-SHA1 of the public URL + sorted params), so `BASE_URL` must match the URL set in Twilio.
 - **Postgres (Supabase)**: each table keeps the app object in a `jsonb` column plus real columns for filtering. Tables are owned by the app role with RLS on and no policies, so Supabase's public REST API can't read them.
 - **Photos are stored in Postgres (`bytea`)** and served from `/media/<id>` with long cache headers: no extra account. The free 500 MB holds roughly 2,000 WhatsApp photos; set the Cloudinary vars to move photos to a CDN later.
 - **Webhook replies 200 immediately**, work happens after. Meta retries slow webhooks; duplicate message IDs are ignored (`processed_messages`, 7-day TTL).
@@ -78,4 +92,4 @@ Why: WhatsApp only allows free-form messages within 24 hours of the owner's last
 - Pages are `noindex` while in preview; published pages have Open Graph tags so WhatsApp shows a photo preview of the link.
 
 ## Files
-`src/server.js` routes · `src/bot.js` conversation · `src/ai.js` AI extraction/edit · `src/parse.js` text rules & formatting · `src/render.js` HTML pages · `src/store.js` Postgres / memory · `db/schema.sql` tables · `src/storage.js` photos: Postgres (default) / Cloudinary (optional) / local · `src/whatsapp.js` Cloud API client · `scripts/simulate.mjs` end-to-end test
+`src/server.js` routes · `src/bot.js` conversation · `src/ai.js` AI extraction/edit · `src/parse.js` text rules & formatting · `src/render.js` HTML pages · `src/store.js` Postgres / memory · `db/schema.sql` tables · `src/storage.js` photos: Postgres (default) / Cloudinary (optional) / local · `src/whatsapp.js` WhatsApp client (Meta Cloud API + Twilio) · `scripts/simulate.mjs` end-to-end test
