@@ -111,15 +111,15 @@ function rateLimited(ip) {
 app.post('/p/:slug/enquire', express.urlencoded({ extended: false, limit: '10kb' }), async (req, res) => {
   const l = await store.getListing(req.params.slug);
   if (!l) return res.status(404).send(notFoundPage());
-  const back = (q) => res.redirect(303, `/p/${encodeURIComponent(l.slug)}?${q}#enquire`);
-  const { name = '', phone = '', message = '', website = '' } = req.body || {};
+  const back = (q) => res.redirect(303, `/p/${encodeURIComponent(l.slug)}?${q}#visit`);
+  const { name = '', phone = '', message = '', website = '', visitDate = '' } = req.body || {};
   if (website) return back('sent=1'); // honeypot: bots fill hidden fields
   if (rateLimited(req.ip)) return back('err=limit');
   let digits = String(phone).replace(/\D/g, '');
   if (digits.length === 10) digits = `91${digits}`; // Indian number typed without country code
   const cleanName = String(name).trim().slice(0, 80);
   if (!cleanName || digits.length < 10 || digits.length > 15) return back('err=error');
-  const lead = { id: crypto.randomUUID(), slug: l.slug, name: cleanName, phone: digits, message: String(message).trim().slice(0, 500), createdAt: new Date().toISOString() };
+  const lead = { id: crypto.randomUUID(), slug: l.slug, name: cleanName, phone: digits, message: String(message).trim().slice(0, 500), visitDate: /^\d{4}-\d{2}-\d{2}$/.test(visitDate) ? visitDate : '', createdAt: new Date().toISOString() };
   lead.notified = l.status === 'published' ? await notifyOwner(l, lead) : 'preview (not sent)';
   await store.addLead(lead);
   back('sent=1');

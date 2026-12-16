@@ -1,6 +1,6 @@
 # WhatsApp Listing Bot
 
-Owners send house **photos + details on WhatsApp** → the bot builds a **property website** → owner replies **OK** → it's live. Buyer enquiries from the site go straight to the owner's WhatsApp and into a small CRM at `/admin`.
+Owners send house **photos + details on WhatsApp** → the bot checks the mandatory fields (price, area, location, ≥1 photo), asks for anything missing, then **deploys the property website immediately** and replies "✅ Your Property Website is Live!". Any later message ("Change price to 85 Lakhs", "Make the theme dark blue", new photos) updates the same site; "New property" starts another. Set `REQUIRE_APPROVAL=true` to stop at a preview and publish on OK. Buyer enquiries from the site go straight to the owner's WhatsApp and into a small CRM at `/admin`.
 
 ```
 WhatsApp ─▶ /webhook (Meta) or /twilio (Twilio) ─▶ session per phone (Postgres) ─▶ photos → Postgres
@@ -76,10 +76,10 @@ Why: WhatsApp only allows free-form messages within 24 hours of the owner's last
 | photos (+ optional captions) | Starts / adds to a listing |
 | details text | BHK, sq.ft, price, locality, floor, facing, amenities… (any wording) |
 | location pin | Used for the map |
-| `DONE` | Builds the site (asks once if price / size / locality / BHK are missing) |
-| `OK` | Publishes the preview |
-| `EDIT price 1.15 Cr`, `EDIT facing North-East`, or any sentence | Changes the listing (simple edits need no AI) |
-| `LIST` / `LEADS` / `NEW` / `HELP` | Your listings · latest enquiries · start over · instructions |
+| `DONE` | Builds and deploys the site (keeps asking until price, area and location are known) |
+| `OK` | Publishes the preview (only with `REQUIRE_APPROVAL=true`) |
+| `Change price to 85 Lakhs`, `Make the theme dark blue`, `Contact Ravi 98400 12345`, new photos, or any sentence | Updates the live site (common edits need no AI) |
+| `LIST` / `LEADS` / `New property` / `HELP` | Your listings · latest site-visit requests · start another · instructions |
 
 ## Design notes
 - **Two WhatsApp gateways, one bot**: `/webhook` (Meta JSON) and `/twilio` (Twilio form fields) are normalized to the same message shape, so `bot.js` doesn't know which is active. Twilio requests are verified with `X-Twilio-Signature` (HMAC-SHA1 of the public URL + sorted params), so `BASE_URL` must match the URL set in Twilio.

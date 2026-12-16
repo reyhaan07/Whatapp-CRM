@@ -48,37 +48,43 @@ console.log(`Simulating via ${TWILIO ? 'Twilio (/twilio)' : 'Meta (/webhook)'} �
 
 // 4 photos arrive at the same instant, as they do from a real phone
 await Promise.all([
-  send(msg('image', { id: 'ext', mime_type: 'image/jpeg' })),
+  send(msg('image', { id: 'ext', mime_type: 'image/jpeg', caption: 'Front elevation' })),
   send(msg('image', { id: 'liv', mime_type: 'image/jpeg', caption: 'Living room' })),
   send(msg('image', { id: 'kit', mime_type: 'image/jpeg', caption: 'Kitchen' })),
-  send(msg('image', { id: 'bed', mime_type: 'image/jpeg', caption: 'Bedroom' })),
+  send(msg('image', { id: 'bed', mime_type: 'image/jpeg', caption: 'Master bedroom' })),
 ]);
 await replies('Owner sent 4 photos at once (expect ONE reply, not four)', 1);
 
-await send(msg('text', { body: '3BHK flat, Anna Nagar, Chennai\n1450 sq.ft · 2 bath · 2nd floor\nCar parking available' }));
+await send(msg('text', { body: '3BHK flat, Anna Nagar, Chennai\n1450 sq.ft · 2 bath · 2nd floor\nCar parking, ready to move. Contact: Ravi 98400 12345' }));
 await replies('Owner sent details (no price on purpose)');
 
 await send(msg('text', { body: 'DONE' }));
-await replies('DONE → bot should ask for the missing price', 2);
+await replies('DONE → bot must ask for the missing mandatory field (price)', 2);
 
 await send(msg('text', { body: 'Price 1.2 Cr. East facing. Gym, lift, 24/7 security' }));
-const box = await replies('Owner answered → preview link', 2);
+const box = await replies('Owner answered → site deployed immediately, exact "Live" message', 2);
 const slug = (box.at(-1).text.body.match(/\/p\/([a-z0-9-]+)/) || [])[1];
 
-await send(msg('text', { body: 'EDIT price 1.15 Cr' }));
-await replies('EDIT price');
+const priceMsg = msg('text', { body: 'Change price to 85 Lakhs' });
+await send(priceMsg);
+await replies('Natural-language edit after going live');
 
-const okMsg = msg('text', { body: 'OK' });
-await send(okMsg);
-await replies('OK → published');
+await send(msg('text', { body: 'Make the theme dark blue' }));
+await replies('Design edit');
 
-await send(okMsg); // Meta re-delivers the same message id
+await send(msg('image', { id: 'ext', mime_type: 'image/jpeg', caption: 'Swimming pool' }));
+await replies('New photo after going live is added to the same site');
+
+await send(priceMsg); // Meta/Twilio re-deliver the same message id
 await replies('Duplicate delivery of the same message (expect no reply)', 1, 1500);
 
-const form = new URLSearchParams({ name: 'Priya S', phone: '98765 43212', message: 'Can I visit on Saturday at 11 AM?' });
+const form = new URLSearchParams({ name: 'Priya S', phone: '98765 43212', visitDate: '2026-12-19', message: 'Can I visit on Saturday at 11 AM?' });
 const r = await fetch(`${BASE}/p/${slug}/enquire`, { method: 'POST', body: form, redirect: 'manual' });
-console.log(`\n━━━ Buyer submitted the enquiry form → HTTP ${r.status} ${r.headers.get('location')}`);
+console.log(`\n━━━ Buyer booked a site visit → HTTP ${r.status} ${r.headers.get('location')}`);
 await replies('Lead alert to owner');
+
+await send(msg('text', { body: 'New property' }));
+await replies('"New property" starts a fresh listing');
 
 await send(msg('text', { body: 'LIST' }));
 await replies('LIST');
