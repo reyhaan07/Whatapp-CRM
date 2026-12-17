@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.js';
+import * as tg from './telegram.js';
 
 const SAMPLES_DIR = path.resolve('samples');
 const isTwilio = () => config.channel === 'twilio';
@@ -101,8 +102,9 @@ export function verifyTwilioSignature(url, params, header) {
 }
 
 // ───────────────────────── Shared interface ─────────────────────────
-export function sendText(to, body) {
+export function sendText(to, body, telegramKeyboard) {
   const text = String(body);
+  if (tg.isTgId(to)) return config.dryRun ? Promise.resolve(record({ to, type: 'text', text: { body: text }, keyboard: telegramKeyboard })) : tg.sendText(to, text, telegramKeyboard);
   if (isTwilio()) return twilioSend(to, { Body: text.slice(0, 1600) }, { type: 'text', text: { body: text.slice(0, 1600) } });
   return metaPost(metaMessages(), {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text',
@@ -132,7 +134,7 @@ export const templateConfigured = () => (isTwilio() ? Boolean(config.twilio.lead
 
 // Blue ticks for the owner (Meta only; Twilio has no equivalent). Failure here never matters.
 export function markRead(messageId) {
-  if (isTwilio()) return Promise.resolve();
+  if (isTwilio() || tg.isTgId(messageId)) return Promise.resolve();
   return metaPost(metaMessages(), { messaging_product: 'whatsapp', status: 'read', message_id: messageId }).catch(() => {});
 }
 
@@ -140,9 +142,10 @@ export function markRead(messageId) {
 // Twilio gives the media URL directly (download with Basic auth; Twilio redirects to the file).
 export async function downloadMedia(mediaId) {
   if (config.dryRun) {
-    const name = String(mediaId).split('/').pop();
+    const name = String(mediaId).replace(/^tgfile:/, '').split('/').pop();
     return { buffer: await fs.readFile(path.join(SAMPLES_DIR, `${name}.jpg`)), mime: 'image/jpeg' };
   }
+  if (tg.isTgFile(mediaId)) return tg.downloadFile(mediaId);
   if (isTwilio()) {
     const res = await fetch(mediaId, { headers: { Authorization: twilioAuth() }, redirect: 'follow', signal: AbortSignal.timeout(60000) });
     if (!res.ok) throw new Error(`Twilio media download failed (${res.status})`);

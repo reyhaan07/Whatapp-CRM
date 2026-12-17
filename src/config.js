@@ -48,6 +48,13 @@ export const config = {
     maxImages: Number(env.AI_MAX_IMAGES) || 8,
   },
 
+  // Telegram bot (free, no verification). Create one with @BotFather and set TELEGRAM_BOT_TOKEN.
+  telegram: {
+    token: env.TELEGRAM_BOT_TOKEN || '',
+    // Optional: only these Telegram chat IDs may create listings (comma-separated). Empty = anyone.
+    allowedIds: (env.TELEGRAM_ALLOWED_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  },
+
   // Postgres connection string (Supabase → Connect → Session pooler).
   databaseUrl: env.DATABASE_URL || '',
 
@@ -90,6 +97,7 @@ export function checkConfig() {
   if (c.ai.provider === 'cohere' && !c.ai.cohereKey) errors.push('AI_PROVIDER=cohere needs COHERE_API_KEY');
   if (!['openai', 'anthropic', 'cohere', 'mock'].includes(c.ai.provider)) errors.push(`Unknown AI_PROVIDER "${c.ai.provider}"`);
   if (c.ai.provider === 'mock' && !c.dryRun) warnings.push('AI_PROVIDER=mock: listings are built with simple text rules, no AI');
+  if (c.telegram.token && !c.telegram.allowedIds.length) warnings.push('TELEGRAM_ALLOWED_IDS not set: anyone who finds the Telegram bot can create listings');
   if (!c.adminPassword) warnings.push('ADMIN_PASSWORD not set: /admin dashboard is disabled');
   return { errors, warnings };
 }

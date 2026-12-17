@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { store } from './store.js';
 import * as wa from './whatsapp.js';
+import { isTgId, shareContactKeyboard, removeKeyboard } from './telegram.js';
 import { savePhoto, loadForAI } from './storage.js';
 import { extractListing, applyEdit } from './ai.js';
 import { missingFields, labelFor, formatPrice, formatArea, formatLocation } from './parse.js';
@@ -27,7 +28,11 @@ const HELP = `👋 Hi! I turn your property photos into a website.
 
 const newSession = (phone, prev = {}) => ({
   phone, status: 'idle', photos: [], texts: [], location: null, slug: null, lastSlug: prev.lastSlug || prev.slug || null,
+  sharedPhone: prev.sharedPhone || '',
 });
+
+// WhatsApp users are their phone number; Telegram users ("tg:<chat id>") have none unless they share it.
+const ownerNumber = (s) => s.sharedPhone || (isTgId(s.phone) ? '' : s.phone);
 
 // Per-phone queue: WhatsApp delivers each photo as a separate webhook, often at the same instant.
 // Processing one phone's messages strictly in order avoids two handlers overwriting the same session.
@@ -44,7 +49,11 @@ export async function handleMessage(msg, profileName) {
   const from = msg.from;
   await store.touchContact(from, profileName);
 
-  if (config.allowedNumbers.length && !config.allowedNumbers.includes(from)) {
+  const blocked = isTgId(from)
+    ? config.telegram.allowedIds.length && !config.telegram.allowedIds.includes(from.slice(3))
+    : config.allowedNumbers.length && !config.allowedNumbers.includes(from);
+  if (blocked) {
+    if (isTgId(from)) console.warn(`[telegram] blocked chat ${from.slice(3)} (not in TELEGRAM_ALLOWED_IDS)`);
     await wa.sendText(from, 'Sorry, this service is invite-only. Please contact the administrator to get access.');
     return;
   }
@@ -57,11 +66,21 @@ export async function handleMessage(msg, profileName) {
   if (msg.type === 'image' || isImageDoc) return onPhoto(s, msg.type === 'image' ? msg.image : msg.document);
   if (msg.type === 'text') return onText(s, msg.text.body || '');
   if (msg.type === 'location') return onLocation(s, msg.location);
+  if (msg.type === 'contact') return onContact(s, msg.contact);
   if (msg.type === 'interactive' || msg.type === 'button') {
     const t = msg.interactive?.button_reply?.title || msg.button?.text || '';
     return onText(s, t);
   }
   await wa.sendText(from, 'I can read *photos*, *text* and *location pins*. Please send those 🙂');
+}
+
+async function onContact(s, c) {
+  if (!c.own || !c.phone) return wa.sendText(s.phone, 'Please tap *📱 Share my phone number* to share your own number.');
+  s.sharedPhone = c.phone;
+  await store.saveSession(s);
+  const l = s.slug && (await store.getListing(s.slug));
+  if (l && l.ownerPhone === s.phone && !l.contactPhone) await store.updateListing(l.slug, { contactPhone: c.phone });
+  return wa.sendText(s.phone, `✅ Saved +${c.phone}. Buyers can call or WhatsApp you from your website.`, removeKeyboard);
 }
 
 const startCollecting = (s) => Object.assign(s, newSession(s.phone, s), { ownerName: s.ownerName, status: 'collecting' });
@@ -118,7 +137,8 @@ async function onText(s, body) {
   if (['HI', 'HELLO', 'HEY', 'HELP', 'START', 'MENU'].includes(cmd)) {
     const progress = s.status === 'collecting' ? `\n\nSo far: ${s.photos.length} photo(s), ${s.texts.length} message(s). Type *DONE* when finished.`
       : s.status === 'live' ? `\n\nYour current site: ${listingUrl(s.slug)} — send any change to update it.` : '';
-    return wa.sendText(to, HELP + progress);
+    const askPhone = isTgId(to) && !s.sharedPhone;
+    return wa.sendText(to, HELP + progress + (askPhone ? '\n\n📱 Tap *Share my phone number* below so buyers can call you.' : ''), askPhone ? shareContactKeyboard : undefined);
   }
   if (['NEW', 'NEW PROPERTY', 'NEW LISTING', 'RESET', 'START OVER'].includes(cmd)) {
     await store.saveSession({ ...newSession(to, s), ownerName: s.ownerName });
@@ -189,7 +209,7 @@ async function build(s) {
   const now = new Date().toISOString();
   const listing = {
     ...fields, slug, photos, location: s.location,
-    contactName: fields.contactName || s.ownerName || '', contactPhone: fields.contactPhone || to,
+    contactName: fields.contactName || s.ownerName || '', contactPhone: fields.contactPhone || ownerNumber(s),
     ownerPhone: to, ownerName: s.ownerName,
     status: requireApproval() ? 'draft' : 'published', updatedAt: now,
     ...(requireApproval() ? {} : { publishedAt: now }),
@@ -207,6 +227,9 @@ async function build(s) {
   s.status = 'live';
   await store.saveSession(s);
   await wa.sendText(to, liveMessage(listing));
+  if (!listing.contactPhone) {
+    await wa.sendText(to, '📱 Your site has no contact number yet. Send e.g. "Contact Ravi 98400 12345" so buyers can call you.', isTgId(to) ? shareContactKeyboard : undefined);
+  }
 }
 
 // Exact confirmation format from the product spec.
@@ -288,7 +311,7 @@ export async function notifyOwner(listing, lead) {
   const contact = await store.getContact(owner);
   const inWindow = contact && Date.now() - contact.lastInboundAt < DAY - 10 * 60 * 1000;
   try {
-    if (inWindow) {
+    if (inWindow || isTgId(owner)) {
       await wa.sendText(owner, `🔔 *New site-visit request* · ${listing.title}\n👤 ${lead.name} · +${lead.phone}${lead.visitDate ? `\n📅 ${lead.visitDate}` : ''}\n💬 "${lead.message}"\n\nTap to chat: https://wa.me/${lead.phone}`);
       return 'sent';
     }

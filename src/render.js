@@ -42,7 +42,8 @@ const ICON = {
 };
 const icon = (name, size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
-function themeVars(design = {}) {
+function themeVars(design) {
+  design = design || {};
   const accent = /^#[0-9a-f]{6}$/i.test(design.accent || '') ? design.accent : '#0f766e';
   const dark = design.dark === true;
   const v = dark
@@ -134,7 +135,7 @@ export function listingPage(l, { preview = false, notice = '' } = {}) {
   const where = formatLocation(l);
   const area = formatArea(l);
   const url = listingUrl(l.slug);
-  const phone = String(l.contactPhone || l.ownerPhone || '').replace(/\D/g, '');
+  const phone = String(l.contactPhone || (/^\d+$/.test(l.ownerPhone || '') ? l.ownerPhone : '')).replace(/\D/g, '');
   const contactName = l.contactName || l.ownerName || 'Owner';
   const waLink = `https://wa.me/${phone}?text=${encodeURIComponent(`Hi, I'm interested in "${l.title}" (${price}). ${url}`)}`;
   const config4 = l.bhk && !/plot|commercial/i.test(l.propertyType || '') ? `${l.bhk} BHK${l.propertyType ? ` ${l.propertyType}` : ''}` : l.propertyType || '—';
@@ -242,7 +243,7 @@ th,td{text-align:left;padding:11px 13px;border-bottom:1px solid #1e2b47;vertical
 a{color:#7dd3fc}.muted{color:#8ea0c2}`;
   const rows = listings.map((l) => `<tr><td><a href="/p/${esc(l.slug)}" target="_blank">${esc(l.title)}</a><div class="muted">${esc(l.slug)}</div></td>
 <td><span class="st ${esc(l.status)}">${esc(l.status)}</span></td><td>${esc(formatPrice(l.price, l.listingType))}</td>
-<td>+${esc(l.ownerPhone)}<div class="muted">${esc(l.ownerName || '')}</div></td><td><b>${counts[l.slug] || 0}</b></td><td class="muted">${esc(fmt(l.createdAt))}</td></tr>`).join('');
+<td>${/^\d+$/.test(l.ownerPhone || '') ? '+' : ''}${esc(l.ownerPhone)}<div class="muted">${esc(l.ownerName || '')}</div></td><td><b>${counts[l.slug] || 0}</b></td><td class="muted">${esc(fmt(l.createdAt))}</td></tr>`).join('');
   const leadRows = leads.slice(0, 200).map((d) => `<tr><td class="muted">${esc(fmt(d.createdAt))}</td><td><a href="/p/${esc(d.slug)}" target="_blank">${esc(d.slug)}</a></td>
 <td>${esc(d.name)}</td><td><a href="https://wa.me/${esc(d.phone)}" target="_blank">+${esc(d.phone)}</a></td><td>${esc(d.visitDate || '')}</td><td>${esc(d.message)}</td><td class="muted">${esc(d.notified)}</td></tr>`).join('');
   return page(`Admin · ${config.brandName}`, `<div class="wrap">

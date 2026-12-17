@@ -24,7 +24,24 @@ npm run simulate                              # terminal 2
 The simulator sends fake WhatsApp messages (4 photos from `samples/`, details, DONE, the answer to the bot's question, EDIT, OK, a buyer enquiry) and prints every bot reply. Then open the printed `/p/...` link.
 On Windows PowerShell use: `$env:DRY_RUN="true"; $env:AI_PROVIDER="mock"; npm start`
 
+## Free route with no verification: Telegram
+
+The same bot also runs on Telegram, side by side with WhatsApp (same websites, database and AI).
+
+1. In Telegram, open **@BotFather** → `/newbot` → pick a name and a username ending in `bot`. Copy the token.
+2. In Render → Environment, add `TELEGRAM_BOT_TOKEN` = that token → **Save, rebuild, and deploy**.
+3. On startup the server registers its own webhook (`/telegram`, protected by a secret header) and the command menu,
+   and logs `[telegram] ✅ bot @yourbot ready → https://t.me/yourbot`.
+4. Open the bot, press **Start**, tap **📱 Share my phone number** (used as the contact on the website), send photos,
+   details, then `/done`.
+
+Optional: `TELEGRAM_ALLOWED_IDS=12345,67890` restricts who can create listings (chat IDs appear in the logs).
+Telegram has no 24-hour window or templates: site-visit alerts are always delivered.
+
 ## Fastest way to test on real WhatsApp: Twilio Sandbox
+
+> Note: new Twilio **trial** accounts use "Try out WhatsApp", which only allows Twilio's own templates
+> (error 21654 "ContentSid Required") and does not expose received photos. The bot needs an upgraded account.
 
 No Meta developer account needed.
 1. Sign up at https://www.twilio.com/try-twilio and open **Messaging → Try it out → Send a WhatsApp message** (the Sandbox).

@@ -3,6 +3,7 @@ import express from 'express';
 import { config, checkConfig } from './config.js';
 import { initStore, store } from './store.js';
 import * as wa from './whatsapp.js';
+import * as tg from './telegram.js';
 import { uploadsDir, storageKind, servePhoto } from './storage.js';
 import { handleMessage, enqueue, notifyOwner } from './bot.js';
 import { listingPage, homePage, adminPage, notFoundPage } from './render.js';
@@ -87,6 +88,20 @@ app.post('/twilio', express.urlencoded({ extended: false, limit: '100kb' }), (re
   for (const msg of wa.fromTwilio(body)) dispatch(msg, body.ProfileName);
 });
 
+// Telegram webhook. Registered automatically at startup (setWebhook) when TELEGRAM_BOT_TOKEN is set;
+// Telegram proves each delivery with the secret header we gave it.
+app.post('/telegram', express.json({ limit: '1mb' }), (req, res) => {
+  if (!tg.enabled()) return res.sendStatus(404);
+  if (!config.dryRun && !tg.secretMatches(req.get('x-telegram-bot-api-secret-token'))) {
+    console.warn('[telegram] rejected an update with a wrong/missing secret header');
+    return res.sendStatus(401);
+  }
+  res.sendStatus(200);
+  const msgs = tg.fromTelegram(req.body);
+  if (msgs.length) console.log(`[telegram] message from ${msgs[0].from} (${msgs[0].type})`);
+  for (const msg of msgs) dispatch(msg, msg.name);
+});
+
 // ---------- Public website ----------
 app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', fallthrough: false }));
 app.get('/media/:id', (req, res) => servePhoto(req.params.id, res));
@@ -141,7 +156,7 @@ app.get('/admin', async (req, res) => {
   res.send(adminPage(listings, leads));
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true, channel: config.channel, store: store.kind, photos: storageKind(), ai: config.ai.provider, dryRun: config.dryRun }));
+app.get('/healthz', (req, res) => res.json({ ok: true, channel: config.channel, store: store.kind, photos: storageKind(), ai: config.ai.provider, telegram: tg.enabled(), dryRun: config.dryRun }));
 
 // ---------- Dev helpers (DRY_RUN only) ----------
 if (config.dryRun) {
@@ -155,6 +170,8 @@ app.use((err, req, res, next) => {
 
 app.listen(config.port, () => {
   wa.ensureMetaWebhookRouting();
+  tg.setupWebhook();
   console.log(`✅ ${config.brandName} running on ${config.baseUrl}  (channel: ${config.channel}, store: ${store.kind}, photos: ${storageKind()}, AI: ${config.ai.provider}${config.dryRun ? ', DRY_RUN' : ''})`);
+  if (tg.enabled()) console.log(`   Telegram webhook URL: ${config.baseUrl}/telegram`);
   console.log(config.channel === 'twilio' ? `   Twilio webhook URL: ${config.baseUrl}/twilio` : `   Webhook URL for Meta: ${config.baseUrl}/webhook`);
 });
