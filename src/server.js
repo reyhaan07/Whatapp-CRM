@@ -44,7 +44,10 @@ app.get('/webhook', (req, res) => {
 // We answer 200 immediately and do the slow work afterwards; Meta retries if we are slow,
 // and duplicates are dropped by markProcessed(message.id).
 app.post('/webhook', express.raw({ type: '*/*', limit: '3mb' }), (req, res) => {
-  if (!wa.verifySignature(req.body, req.get('x-hub-signature-256'))) return res.sendStatus(401);
+  if (!wa.verifySignature(req.body, req.get('x-hub-signature-256'))) {
+    console.warn(`[webhook] ❌ rejected a Meta delivery: signature ${req.get('x-hub-signature-256') ? 'does not match WHATSAPP_APP_SECRET' : 'header missing'} (check the App secret in Render)`);
+    return res.sendStatus(401);
+  }
   res.sendStatus(200);
   let payload;
   try { payload = JSON.parse(req.body.toString('utf8')); } catch { return; }
@@ -54,6 +57,7 @@ app.post('/webhook', express.raw({ type: '*/*', limit: '3mb' }), (req, res) => {
       if (config.wa.phoneNumberId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== config.wa.phoneNumberId) continue;
       for (const st of v.statuses || []) if (st.status === 'failed') console.warn('[whatsapp] delivery failed:', JSON.stringify(st.errors || st));
       const name = v.contacts?.[0]?.profile?.name;
+      if (v.messages?.length) console.log(`[webhook] ${v.messages.length} message(s) from +${v.messages[0].from} (${v.messages.map((m) => m.type).join(', ')})`);
       for (const msg of v.messages || []) dispatch(msg, name);
     }
   }

@@ -33,7 +33,11 @@ async function metaPost(pathname, body) {
     signal: AbortSignal.timeout(20000),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`WhatsApp API ${res.status}: ${JSON.stringify(json.error || json)}`);
+  if (!res.ok) {
+    const err = new Error(`WhatsApp API ${res.status}: ${JSON.stringify(json.error || json)}`);
+    console.error(`[whatsapp] ❌ send failed: ${err.message}`);
+    throw err;
+  }
   return json;
 }
 
