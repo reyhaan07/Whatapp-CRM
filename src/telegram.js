@@ -22,13 +22,21 @@ export function secretMatches(header) {
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
+// "fetch failed" hides the real reason (DNS, timeout, refused…) in err.cause; surface it in the logs.
+const why = (e) => [e.message, e.cause?.code, e.cause?.message].filter(Boolean).join(' / ');
+
 async function call(method, body = {}) {
-  const res = await fetch(api(method), {
+  let res;
+  try {
+    res = await fetch(api(method), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
-  });
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) {
+    throw new Error(`Telegram ${method}: network error (${why(e)})`);
+  }
   const j = await res.json().catch(() => ({}));
   if (!j.ok) throw new Error(`Telegram ${method} failed (${j.error_code || res.status}): ${j.description || 'no description'}`);
   return j.result;
@@ -104,7 +112,7 @@ export function fromTelegram(update) {
 }
 
 // On startup: point Telegram at our webhook and register the command menu.
-export async function setupWebhook() {
+export async function setupWebhook(attempt = 1) {
   if (!enabled() || config.dryRun) return;
   try {
     const me = await call('getMe');
@@ -120,6 +128,8 @@ export async function setupWebhook() {
     });
     console.log(`[telegram] ✅ bot @${me.username} ready → https://t.me/${me.username} (webhook ${config.baseUrl}/telegram)`);
   } catch (e) {
-    console.warn(`[telegram] ❌ setup failed: ${e.message}`);
+    console.warn(`[telegram] ❌ setup attempt ${attempt} failed: ${e.message}`);
+    if (attempt < 6 && !/\(401\)|\(404\)/.test(e.message)) setTimeout(() => setupWebhook(attempt + 1), attempt * 10000);
+    else if (/\(401\)|\(404\)/.test(e.message)) console.warn('[telegram] the bot token was rejected: copy it again from @BotFather into TELEGRAM_BOT_TOKEN');
   }
 }

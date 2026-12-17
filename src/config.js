@@ -50,7 +50,7 @@ export const config = {
 
   // Telegram bot (free, no verification). Create one with @BotFather and set TELEGRAM_BOT_TOKEN.
   telegram: {
-    token: env.TELEGRAM_BOT_TOKEN || '',
+    token: (env.TELEGRAM_BOT_TOKEN || '').trim(),
     // Optional: only these Telegram chat IDs may create listings (comma-separated). Empty = anyone.
     allowedIds: (env.TELEGRAM_ALLOWED_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
   },

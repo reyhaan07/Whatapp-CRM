@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import express from 'express';
 import { config, checkConfig } from './config.js';
 import { initStore, store } from './store.js';
@@ -7,6 +8,9 @@ import * as tg from './telegram.js';
 import { uploadsDir, storageKind, servePhoto } from './storage.js';
 import { handleMessage, enqueue, notifyOwner } from './bot.js';
 import { listingPage, homePage, adminPage, notFoundPage } from './render.js';
+
+// Some hosts have no outbound IPv6; trying IPv4 first avoids "fetch failed" on APIs that publish both.
+dns.setDefaultResultOrder('ipv4first');
 
 const { errors, warnings } = checkConfig();
 warnings.forEach((w) => console.warn(`⚠️  ${w}`));
