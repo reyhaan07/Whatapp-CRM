@@ -166,3 +166,35 @@ export function verifySignature(rawBody, header) {
   const b = Buffer.from(header);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+
+// ───────────────────────── Meta webhook routing self-check ─────────────────────────
+// Incoming "messages" webhooks go to the app's callback URL unless the WhatsApp Business Account (WABA) or the
+// phone number carries an override_callback_uri (e.g. Meta's dashboard test-webhook viewer). On startup we log the
+// current routing, then re-subscribe the app to the WABA without parameters (which removes a WABA-level override)
+// and clear any phone-number-level override, so messages reach this server.
+export async function ensureMetaWebhookRouting() {
+  const waba = process.env.WHATSAPP_WABA_ID;
+  if (isTwilio() || config.dryRun || !waba) return;
+  const auth = { Authorization: `Bearer ${config.wa.token}` };
+  const get = async (url) => (await fetch(url, { headers: auth, signal: AbortSignal.timeout(15000) })).json().catch(() => ({}));
+  const post = async (url, body) => (await fetch(url, {
+    method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000),
+  })).json().catch(() => ({}));
+  const summarize = (j) => JSON.stringify((j.data || []).map((a) => ({ app: a.whatsapp_business_api_data?.name, override: a.override_callback_uri || null })).concat(j.error ? [{ error: j.error.message }] : []));
+  try {
+    const subs = `${graph()}/${waba}/subscribed_apps`;
+    console.log(`[meta] WABA ${waba} subscriptions before: ${summarize(await get(subs))}`);
+    const r = await post(subs);
+    console.log(`[meta] re-subscribed app to WABA (clears WABA override): ${JSON.stringify(r.error ? { error: r.error.message } : r)}`);
+    console.log(`[meta] WABA subscriptions now: ${summarize(await get(subs))}`);
+    const phone = await get(`${graph()}/${config.wa.phoneNumberId}?fields=webhook_configuration,display_phone_number`);
+    const phoneOverride = phone.webhook_configuration?.phone_number || phone.webhook_configuration?.override_callback_uri || null;
+    console.log(`[meta] phone ${phone.display_phone_number || config.wa.phoneNumberId} webhook_configuration: ${JSON.stringify(phone.webhook_configuration || phone.error?.message || null)}`);
+    if (phoneOverride) {
+      const c = await post(`${graph()}/${config.wa.phoneNumberId}`, { webhook_configuration: { override_callback_uri: '' } });
+      console.log(`[meta] cleared phone-number override: ${JSON.stringify(c.error ? { error: c.error.message } : c)}`);
+    }
+  } catch (e) {
+    console.warn(`[meta] webhook routing check failed: ${e.message}`);
+  }
+}

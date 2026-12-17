@@ -154,6 +154,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(config.port, () => {
+  wa.ensureMetaWebhookRouting();
   console.log(`✅ ${config.brandName} running on ${config.baseUrl}  (channel: ${config.channel}, store: ${store.kind}, photos: ${storageKind()}, AI: ${config.ai.provider}${config.dryRun ? ', DRY_RUN' : ''})`);
   console.log(config.channel === 'twilio' ? `   Twilio webhook URL: ${config.baseUrl}/twilio` : `   Webhook URL for Meta: ${config.baseUrl}/webhook`);
 });
