@@ -1,3 +1,4 @@
+
 // HTML pages: the public listing page, the home page, and the admin CRM.
 import { config } from './config.js';
 import { sized } from './storage.js';
@@ -40,6 +41,7 @@ const ICON = {
   chat: '<path d="M4 20l1.5-4A8 8 0 1 1 9 19.5z"/>',
   calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
 };
+
 const icon = (name, size = 22) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
 function themeVars(design) {
@@ -136,7 +138,7 @@ export function listingPage(l, { preview = false, notice = '' } = {}) {
   const area = formatArea(l);
   const url = listingUrl(l.slug);
   const phone = String(l.contactPhone || (/^\d+$/.test(l.ownerPhone || '') ? l.ownerPhone : '')).replace(/\D/g, '');
-  const contactName = l.contactName || l.ownerName || 'Owner';
+  const contactName = l.contactName || l.ownerName || 'Contact';
   const waLink = `https://wa.me/${phone}?text=${encodeURIComponent(`Hi, I'm interested in "${l.title}" (${price}). ${url}`)}`;
   const config4 = l.bhk && !/plot|commercial/i.test(l.propertyType || '') ? `${l.bhk} BHK${l.propertyType ? ` ${l.propertyType}` : ''}` : l.propertyType || '—';
   const quick = [
@@ -196,7 +198,7 @@ ${preview ? '<div class="draft">Preview — not published yet. Reply OK on Whats
         ${mapQ ? `<p style="margin-top:8px"><a style="color:var(--accent);font-weight:700" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQ)}" target="_blank" rel="noopener">Open in Google Maps →</a></p>` : ''}
       </div>
       <div class="card">
-        <div class="who"><div class="avatar">${esc(contactName.trim().charAt(0).toUpperCase() || 'O')}</div><div><b>${esc(contactName)}</b><small>${phone ? `+${esc(phone)}` : 'Owner'}</small></div></div>
+        <div class="who"><div class="avatar">${esc(contactName.trim().charAt(0).toUpperCase() || 'C')}</div><div><b>${esc(contactName)}</b><small>${phone ? `+${esc(phone)}` : 'Contact'}</small></div></div>
         ${phone ? `<div class="row"><a class="btn wa" href="${esc(waLink)}" target="_blank" rel="noopener">${icon('chat', 20)}WhatsApp</a><a class="btn ghost" href="tel:+${esc(phone)}">${icon('phone', 20)}Call</a></div>` : ''}
         <form id="visit" method="post" action="/p/${esc(l.slug)}/enquire">
           <h3 style="margin-top:22px;font-size:20px">Book a site visit</h3>
