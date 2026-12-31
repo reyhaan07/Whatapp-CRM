@@ -56,7 +56,10 @@ export const config = {
   },
 
   // Postgres connection string (Supabase → Connect → Session pooler).
-  databaseUrl: env.DATABASE_URL || '',
+  // NEON_DATABASE_URL wins when set. DATABASE_URL (the old Supabase one) then only serves a one-time copy
+  // of the existing data into the new database on startup (see src/migrate.js).
+  databaseUrl: env.NEON_DATABASE_URL || env.DATABASE_URL || '',
+  migrateFromUrl: env.NEON_DATABASE_URL && env.DATABASE_URL && env.DATABASE_URL !== env.NEON_DATABASE_URL ? env.DATABASE_URL : '',
 
   cloudinary: {
     cloudName: env.CLOUDINARY_CLOUD_NAME || '',

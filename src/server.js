@@ -4,6 +4,7 @@ import net from 'node:net';
 import express from 'express';
 import { config, checkConfig } from './config.js';
 import { initStore, store } from './store.js';
+import { migrateOnce } from './migrate.js';
 import * as wa from './whatsapp.js';
 import * as tg from './telegram.js';
 import { uploadsDir, storageKind, servePhoto } from './storage.js';
@@ -38,8 +39,16 @@ async function connectStore() {
   dbAttempt++;
   try {
     await initStore();
+    console.log(`✅ Database ready (store: ${store.kind}${store.host ? ` @ ${store.host}` : ''})${dbAttempt > 1 ? ` after ${dbAttempt} attempts` : ''}`);
+    if (config.migrateFromUrl && store.pool) {
+      try {
+        const r = await migrateOnce(store.pool, config.migrateFromUrl);
+        console.log(r.skipped ? `[migrate] data was already copied from ${r.from}; nothing to do` : `[migrate] ✅ copied existing data from ${r.from}: ${JSON.stringify(r.copied)}`);
+      } catch (e) {
+        console.error(`[migrate] ❌ could not copy data from the old database: ${e.message}. The bot runs on the new database; the copy is retried on the next restart.`);
+      }
+    }
     dbReady = true;
-    console.log(`✅ Database ready (store: ${store.kind})${dbAttempt > 1 ? ` after ${dbAttempt} attempts` : ''}`);
   } catch (e) {
     if (dbAttempt === 1 || dbAttempt % 10 === 0) {
       console.error(`❌ Database connection failed (attempt ${dbAttempt}): ${e.message}`);

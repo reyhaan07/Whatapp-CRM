@@ -24,6 +24,14 @@ npm run simulate                              # terminal 2
 The simulator sends fake WhatsApp messages (4 photos from `samples/`, details, DONE, the answer to the bot's question, EDIT, OK, a buyer enquiry) and prints every bot reply. Then open the printed `/p/...` link.
 On Windows PowerShell use: `$env:DRY_RUN="true"; $env:AI_PROVIDER="mock"; npm start`
 
+## Database: Neon (free, never needs restoring)
+
+Supabase's free plan pauses a project after 7 idle days, and the bot stops until someone restores it. Neon's free plan
+suspends the database when idle too, but wakes it automatically on the next query (about a second), so nothing is manual.
+
+Set `NEON_DATABASE_URL` (Neon → project → **Connect** → connection string) and redeploy. On the first start the server
+copies everything from the old `DATABASE_URL` into Neon once (`[migrate] ✅ copied …` in the logs), then uses Neon only.
+
 ## Free route with no verification: Telegram
 
 The same bot also runs on Telegram, side by side with WhatsApp (same websites, database and AI).

@@ -43,24 +43,25 @@ function memoryStore() {
 }
 
 // Postgres (Supabase). Rows keep the app object in a jsonb "data" column; see db/schema.sql.
-async function postgresStore(databaseUrl) {
+// Opens a connection pool and checks it with one query. Shared by the app store and the one-time migration.
+export async function openPool(databaseUrl) {
   const { default: pg } = await import('pg');
   const connect = async (urlString) => {
     const url = new URL(urlString);
     url.searchParams.delete('sslmode'); // TLS is configured below
-    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+    url.searchParams.delete('channel_binding'); // Neon adds it; TLS below already protects the connection
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname) || url.searchParams.has('host');
     const p = new pg.Pool({
       connectionString: url.toString(),
-      // Supabase uses its own certificate authority; traffic is still encrypted.
+      // Managed Postgres (Supabase, Neon) uses its own certificate chain; traffic is still encrypted.
       ssl: local ? false : { rejectUnauthorized: false },
       max: 5,
       idleTimeoutMillis: 30000,
     });
     try { await p.query('select 1'); return p; } catch (e) { await p.end().catch(() => {}); throw e; }
   };
-  let pool;
   try {
-    pool = await connect(databaseUrl);
+    return await connect(databaseUrl);
   } catch (e) {
     // Supabase's pooler lives on aws-0-<region> or aws-1-<region> depending on the project.
     // The wrong one answers "Tenant or user not found", so try the other.
@@ -68,14 +69,21 @@ async function postgresStore(databaseUrl) {
     if (!/tenant or user not found/i.test(e.message) || !/^aws-[01]-/.test(host)) throw e;
     const other = host.replace(/^aws-([01])-/, (m, d) => `aws-${d === '0' ? 1 : 0}-`);
     console.warn(`[db] ${host} does not know this project, trying ${other}`);
-    pool = await connect(databaseUrl.replace(host, other));
+    return connect(databaseUrl.replace(host, other));
   }
+}
+
+// Postgres (Neon or Supabase). Rows keep the app object in a jsonb "data" column; see db/schema.sql.
+async function postgresStore(databaseUrl) {
+  const pool = await openPool(databaseUrl);
   pool.on('error', (e) => console.error('[db] idle client error', e.message));
   const q = async (text, params) => (await pool.query(text, params)).rows;
   const json = (o) => JSON.stringify(o);
 
   return {
     kind: 'postgres',
+    pool,
+    host: new URL(databaseUrl).hostname,
     async ping() { await q('select 1'); return true; },
     async getSession(phone) { return (await q('select data from sessions where phone = $1', [phone]))[0]?.data || null; },
     async saveSession(s) {
