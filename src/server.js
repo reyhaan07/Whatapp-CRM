@@ -19,23 +19,41 @@ if (errors.length) {
   console.error('Fix the settings in .env (see .env.example) and restart.');
   process.exit(1);
 }
-try {
-  await initStore();
-} catch (e) {
-  const hints = {
-    '28P01': 'The password in DATABASE_URL does not match the database user password (ALTER ROLE listingbot PASSWORD ...). Re-type both.',
-    XX000: 'Supabase could not find this user/project: the user part must be listingbot.<project-ref>.',
-    ENOTFOUND: 'The database host name in DATABASE_URL is wrong.',
-    ETIMEDOUT: 'Could not reach the database host (check the host and port 5432).',
-  };
-  console.error(`❌ Database connection failed: ${e.message}`);
-  console.error(`   ${hints[e.code] || 'Check DATABASE_URL.'}`);
-  process.exit(1);
+// Connect to the database in the background and keep retrying: if it is down (e.g. a paused Supabase project),
+// the server stays up and answers 503, so Telegram / Meta / Twilio re-deliver the messages once it is back,
+// instead of the process crash-looping and the bot going silent.
+const DB_HINTS = {
+  '28P01': 'The password in DATABASE_URL does not match the database user password (ALTER ROLE listingbot PASSWORD ...). Re-type both.',
+  XX000: 'Supabase could not find this user/project: the user part must be listingbot.<project-ref>.',
+  ENOTFOUND: 'Supabase could not find this project. If it is a free project, it may be PAUSED after 7 idle days: restore it in the Supabase dashboard.',
+  ETIMEDOUT: 'Could not reach the database host (check the host and port 5432).',
+};
+let dbReady = false;
+let dbAttempt = 0;
+async function connectStore() {
+  dbAttempt++;
+  try {
+    await initStore();
+    dbReady = true;
+    console.log(`✅ Database ready (store: ${store.kind})${dbAttempt > 1 ? ` after ${dbAttempt} attempts` : ''}`);
+  } catch (e) {
+    if (dbAttempt === 1 || dbAttempt % 10 === 0) {
+      console.error(`❌ Database connection failed (attempt ${dbAttempt}): ${e.message}`);
+      console.error(`   ${DB_HINTS[e.code] || 'Check DATABASE_URL.'} Retrying every 30 s; the bot answers 503 until then.`);
+    }
+    setTimeout(connectStore, 30000);
+  }
 }
+await connectStore();
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+app.use((req, res, next) => {
+  if (dbReady || req.path === '/healthz') return next();
+  res.set('Retry-After', '30').status(503).send('Starting up, please retry shortly.');
+});
 
 // ---------- WhatsApp webhook ----------
 // GET: one-time handshake when you click "Verify and save" in the Meta dashboard.
@@ -160,7 +178,13 @@ app.get('/admin', async (req, res) => {
   res.send(adminPage(listings, leads));
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true, channel: config.channel, store: store.kind, photos: storageKind(), ai: config.ai.provider, telegram: tg.enabled(), dryRun: config.dryRun }));
+// /healthz?db=1 also runs a query: the scheduled keep-alive uses it so a free Supabase project never counts as idle.
+app.get('/healthz', async (req, res) => {
+  let db = dbReady ? 'ok' : 'connecting';
+  if (dbReady && req.query.db) db = await store.ping().then(() => 'ok', (e) => `error: ${e.message}`);
+  // Plain /healthz stays 200 while the process is alive (Render's health check); ?db=1 reports the database.
+  res.status(req.query.db && db !== 'ok' ? 503 : 200).json({ ok: db === 'ok', db, channel: config.channel, store: store?.kind, photos: storageKind(), ai: config.ai.provider, telegram: tg.enabled(), dryRun: config.dryRun });
+});
 
 // ---------- Dev helpers (DRY_RUN only) ----------
 if (config.dryRun) {
@@ -175,7 +199,7 @@ app.use((err, req, res, next) => {
 app.listen(config.port, () => {
   wa.ensureMetaWebhookRouting();
   tg.setupWebhook();
-  console.log(`✅ ${config.brandName} running on ${config.baseUrl}  (channel: ${config.channel}, store: ${store.kind}, photos: ${storageKind()}, AI: ${config.ai.provider}${config.dryRun ? ', DRY_RUN' : ''})`);
+  console.log(`✅ ${config.brandName} running on ${config.baseUrl}  (channel: ${config.channel}, store: ${dbReady ? store.kind : 'connecting…'}, photos: ${storageKind()}, AI: ${config.ai.provider}${config.dryRun ? ', DRY_RUN' : ''})`);
   if (tg.enabled()) console.log(`   Telegram webhook URL: ${config.baseUrl}/telegram`);
   console.log(config.channel === 'twilio' ? `   Twilio webhook URL: ${config.baseUrl}/twilio` : `   Webhook URL for Meta: ${config.baseUrl}/webhook`);
 });

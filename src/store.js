@@ -12,6 +12,7 @@ function memoryStore() {
   const contacts = new Map();
   return {
     kind: 'memory',
+    async ping() { return true; },
     async getSession(phone) { return clone(sessions.get(phone)) || null; },
     async saveSession(s) { sessions.set(s.phone, clone({ ...s, updatedAt: new Date().toISOString() })); },
     async markProcessed(id) {
@@ -75,6 +76,7 @@ async function postgresStore(databaseUrl) {
 
   return {
     kind: 'postgres',
+    async ping() { await q('select 1'); return true; },
     async getSession(phone) { return (await q('select data from sessions where phone = $1', [phone]))[0]?.data || null; },
     async saveSession(s) {
       await q(`insert into sessions (phone, data, updated_at) values ($1, $2::jsonb, now())
