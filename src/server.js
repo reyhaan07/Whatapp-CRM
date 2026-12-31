@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns';
+import net from 'node:net';
 import express from 'express';
 import { config, checkConfig } from './config.js';
 import { initStore, store } from './store.js';
@@ -11,6 +12,9 @@ import { listingPage, homePage, adminPage, notFoundPage } from './render.js';
 
 // Some hosts have no outbound IPv6; trying IPv4 first avoids "fetch failed" on APIs that publish both.
 dns.setDefaultResultOrder('ipv4first');
+// Node's "Happy Eyeballs" gives each address only 250 ms before trying the next; distant APIs (Telegram from
+// Singapore) can need longer, which shows up as ETIMEDOUT. Use the IPv4 address with the normal connect timeout.
+net.setDefaultAutoSelectFamily(false);
 
 const { errors, warnings } = checkConfig();
 warnings.forEach((w) => console.warn(`⚠️  ${w}`));

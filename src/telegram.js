@@ -25,18 +25,27 @@ export function secretMatches(header) {
 // "fetch failed" hides the real reason (DNS, timeout, refused…) in err.cause; surface it in the logs.
 const why = (e) => [e.message, e.cause?.code, e.cause?.message].filter(Boolean).join(' / ');
 
+// Telegram's API servers are far from some hosting regions and connections occasionally time out.
+// Retry network-level failures (the request never reached Telegram, so a retry cannot duplicate a message).
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RETRYABLE = ['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'];
+async function fetchRetry(url, options, label, tries = 4) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
+    } catch (e) {
+      if (i >= tries || !RETRYABLE.includes(e.cause?.code)) throw new Error(`Telegram ${label}: network error (${why(e)})${i > 1 ? ` after ${i} tries` : ''}`);
+      await sleep(1000 * 2 ** (i - 1));
+    }
+  }
+}
+
 async function call(method, body = {}) {
-  let res;
-  try {
-    res = await fetch(api(method), {
+  const res = await fetchRetry(api(method), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
-  } catch (e) {
-    throw new Error(`Telegram ${method}: network error (${why(e)})`);
-  }
+    body: JSON.stringify(body),
+  }, method);
   const j = await res.json().catch(() => ({}));
   if (!j.ok) throw new Error(`Telegram ${method} failed (${j.error_code || res.status}): ${j.description || 'no description'}`);
   return j.result;
@@ -77,7 +86,7 @@ const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'i
 export async function downloadFile(mediaId, fallbackMime = 'image/jpeg') {
   const file = await call('getFile', { file_id: String(mediaId).slice('tgfile:'.length) });
   if (!file.file_path) throw new Error('Telegram getFile returned no file_path (file too large? max 20 MB)');
-  const res = await fetch(`https://api.telegram.org/file/bot${config.telegram.token}/${file.file_path}`, { signal: AbortSignal.timeout(60000) });
+  const res = await fetchRetry(`https://api.telegram.org/file/bot${config.telegram.token}/${file.file_path}`, {}, 'file download');
   if (!res.ok) throw new Error(`Telegram file download failed (${res.status})`);
   const ext = file.file_path.split('.').pop().toLowerCase();
   return { buffer: Buffer.from(await res.arrayBuffer()), mime: MIME[ext] || fallbackMime };
