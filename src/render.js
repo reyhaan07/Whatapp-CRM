@@ -168,7 +168,7 @@ ${hero ? `<meta property="og:image" content="${esc(sized(hero.url, 1200))}">` : 
 
   const body = `
 ${preview ? '<div class="draft">Preview — not published yet. Reply OK on WhatsApp to publish.</div>' : ''}
-<div class="nav"><div class="wrap"><span>${esc(l.bhk && !/plot/i.test(l.propertyType || '') ? `${l.bhk}BHK · ` : '')}${esc(l.locality || l.city || config.brandName)}</span><a href="#contact">Contact owner</a></div></div>
+<div class="nav"><div class="wrap"><span>${esc(l.bhk && !/plot/i.test(l.propertyType || '') ? `${l.bhk}BHK · ` : '')}${esc(l.locality || l.city || config.brandName)}</span></div></div>
 <header class="hero" style="background-image:url('${esc(hero ? sized(hero.url, 1800) : '')}')">
   <div class="wrap">
     <div class="badges"><span class="badge solid">${esc(tag)}</span>${where ? `<span class="badge">${icon('pin', 15)}${esc(where)}</span>` : ''}</div>
